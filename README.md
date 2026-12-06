@@ -10,6 +10,8 @@ descriptive statistics and a ready-to-send PDF report.
 
 **Live demo:** [Open the dashboard](https://colera-angola-dashboard-nq3ppfxpnwsfankvq8xsp7.streamlit.app/) (synthetic data)
 
+![Epidemic curve (synthetic demo data)](docs/curva.png)
+
 ## What it does
 
 | Tab | Question it answers |
