@@ -1,0 +1,11 @@
+.venv/
+__pycache__/
+.DS_Store
+# Dados reais de saúde: nunca vão para o GitHub
+dados/
+*.xlsx
+*.csv
+# ...exceto os dados SINTÉTICOS de demonstração
+!demo_data/Colera_demo_sintetico.xlsx
+# Atalhos pessoais do Mac
+*.command
