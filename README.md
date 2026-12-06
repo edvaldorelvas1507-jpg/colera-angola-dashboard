@@ -8,7 +8,7 @@ descriptive statistics and a ready-to-send PDF report.
 > `gerar_dados_demo.py`). The app was designed around the structure of a real notification database, which is
 > confidential and is **not** included. When the real Excel file is present locally, the app uses it automatically.
 
-**Live demo:** _(add the Streamlit link here)_
+**Live demo:** [Open the dashboard](https://colera-angola-dashboard-nq3ppfxpnwsfankvq8xsp7.streamlit.app/) (synthetic data)
 
 ## What it does
 
