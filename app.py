@@ -250,7 +250,10 @@ with t0:
             g = agrupar(f, "Desfecho")
             st.altair_chart(
                 alt.Chart(g).mark_arc(innerRadius=60).encode(
-                    theta=alt.Theta("Casos:Q"), color=alt.Color("Desfecho:N"),
+                    theta=alt.Theta("Casos:Q"),
+                    color=alt.Color("Desfecho:N", scale=alt.Scale(
+                        domain=["Alta", "Internado", "Óbito comunitário", "Óbito hospitalar"],
+                        range=["#8fa8c0", "#4c78a8", "#f2a0a0", "#d62728"])),
                     tooltip=["Desfecho", "Casos"]).properties(height=300),
                 width="stretch")
 
@@ -270,11 +273,12 @@ with t0:
             barras_l = alt.Chart(g).mark_bar().encode(
                 x=alt.X("Faixa_Etaria:N", sort=ORDEN_IDADE + ["S/I"], title=None),
                 y=alt.Y("Letalidade:Q", title="Letalidade (%)"),
+                color=alt.condition(f"datum.Letalidade > {letal_geral}", alt.value("#d62728"), alt.value("#8fb8e8")),
                 tooltip=["Faixa_Etaria", "Casos", "Obitos", "Letalidade"])
             linha_l = alt.Chart(pd.DataFrame({"y": [letal_geral]})).mark_rule(
                 strokeDash=[5, 4], color="gray").encode(y="y:Q")
             st.altair_chart((barras_l + linha_l).properties(height=300), width="stretch")
-            st.caption(f"Linha tracejada: letalidade geral ({letal_geral:.2f} %).")
+            st.caption(f"Linha tracejada: letalidade geral ({letal_geral:.2f} %). Vermelho: acima da geral.")
 
     p5, p6 = st.columns(2)
     with p5:
@@ -293,7 +297,7 @@ with t0:
             ip = f.groupby("Provincia").agg(Casos=("Idade", "size"), Media=("Idade", "mean"),
                                             Desvio=("Idade", "std"), Mediana=("Idade", "median"))
             ip = ip.sort_values("Casos", ascending=False).head(10).round(1).reset_index()
-            ip.columns = ["Província", "Casos", "Idade média", "Desvio padrão", "Idade mediana"]
+            ip.columns = ["Província", "Casos", "Média", "Desvio", "Mediana"]
             st.dataframe(ip, hide_index=True, width="stretch", height=300)
 
     with st.container(border=True):
