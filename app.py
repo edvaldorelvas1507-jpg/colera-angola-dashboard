@@ -221,10 +221,96 @@ def barras(dados, categoria, valor, ordem=None, horizontal=False, cor=None):
 
 
 # ---------- Separadores ----------
-nomes_abas = ["📈 Curva epidémica", "🗺️ Geografia", "👥 Perfil", "💧 Fatores de risco",
+nomes_abas = ["🧭 Painel", "📈 Curva epidémica", "🗺️ Geografia", "👥 Perfil", "💧 Fatores de risco",
               "🏥 Desfechos", "📊 Estatísticas", "📑 Informe"] + ([] if VISITA else ["📋 Dados"])
 abas = st.tabs(nomes_abas)
-t1, t2, t3, t4, t5, t6, t7 = abas[:7]
+t0, t1, t2, t3, t4, t5, t6, t7 = abas[:8]
+
+with t0:
+    st.caption("Visão geral numa só página. Os filtros estão na barra lateral à esquerda.")
+    with st.container(border=True):
+        st.markdown("**Curva epidémica: casos por semana epidemiológica**")
+        sem_p = f.groupby("Semana_Epi").size().reset_index(name="Casos")
+        st.altair_chart(
+            alt.Chart(sem_p).mark_bar().encode(
+                x=alt.X("Semana_Epi:O", title="Semana epidemiológica"), y=alt.Y("Casos:Q"),
+                tooltip=["Semana_Epi", "Casos"]).properties(height=260),
+            width="stretch")
+
+    p1, p2 = st.columns(2)
+    with p1:
+        with st.container(border=True):
+            st.markdown("**Casos por província (10 primeiras)**")
+            g = agrupar(f, "Provincia").sort_values("Casos", ascending=False).head(10)
+            st.altair_chart(barras(g, "Provincia", "Casos", horizontal=True).properties(height=300),
+                            width="stretch")
+    with p2:
+        with st.container(border=True):
+            st.markdown("**Desfecho dos casos**")
+            g = agrupar(f, "Desfecho")
+            st.altair_chart(
+                alt.Chart(g).mark_arc(innerRadius=60).encode(
+                    theta=alt.Theta("Casos:Q"), color=alt.Color("Desfecho:N"),
+                    tooltip=["Desfecho", "Casos"]).properties(height=300),
+                width="stretch")
+
+    p3, p4 = st.columns(2)
+    with p3:
+        with st.container(border=True):
+            st.markdown("**Casos por faixa etária e sexo**")
+            g = f.groupby(["Faixa_Etaria", "Sexo"]).size().reset_index(name="Casos")
+            st.altair_chart(
+                barras(g, "Faixa_Etaria", "Casos", ordem=ORDEN_IDADE + ["S/I"], cor="Sexo").properties(height=300),
+                width="stretch")
+    with p4:
+        with st.container(border=True):
+            st.markdown("**Letalidade por faixa etária (%)**")
+            g = agrupar(f, "Faixa_Etaria")
+            letal_geral = obitos / casos * 100
+            barras_l = alt.Chart(g).mark_bar().encode(
+                x=alt.X("Faixa_Etaria:N", sort=ORDEN_IDADE + ["S/I"], title=None),
+                y=alt.Y("Letalidade:Q", title="Letalidade (%)"),
+                tooltip=["Faixa_Etaria", "Casos", "Obitos", "Letalidade"])
+            linha_l = alt.Chart(pd.DataFrame({"y": [letal_geral]})).mark_rule(
+                strokeDash=[5, 4], color="gray").encode(y="y:Q")
+            st.altair_chart((barras_l + linha_l).properties(height=300), width="stretch")
+            st.caption(f"Linha tracejada: letalidade geral ({letal_geral:.2f} %).")
+
+    p5, p6 = st.columns(2)
+    with p5:
+        with st.container(border=True):
+            st.markdown("**Fonte de água (sem contar «S/I»)**")
+            agua = f[f["Fonte_Agua"] != "S/I"]
+            if agua.empty:
+                st.info("Sem casos com informação de água.")
+            else:
+                g = agrupar(agua, "Fonte_Agua")
+                st.altair_chart(barras(g, "Fonte_Agua", "Casos", horizontal=True).properties(height=300),
+                                width="stretch")
+    with p6:
+        with st.container(border=True):
+            st.markdown("**Idade por província (10 com mais casos)**")
+            ip = f.groupby("Provincia").agg(Casos=("Idade", "size"), Media=("Idade", "mean"),
+                                            Desvio=("Idade", "std"), Mediana=("Idade", "median"))
+            ip = ip.sort_values("Casos", ascending=False).head(10).round(1).reset_index()
+            ip.columns = ["Província", "Casos", "Idade média", "Desvio padrão", "Idade mediana"]
+            st.dataframe(ip, hide_index=True, width="stretch", height=300)
+
+    with st.container(border=True):
+        st.markdown("**Pontos principais**")
+        casos_sem = f.groupby("Semana_Epi").size()
+        n_prov = f["Provincia"].value_counts()
+        st.markdown(f"- A curva epidémica atinge o pico na semana **{casos_sem.idxmax()}**, "
+                    f"com **{casos_sem.max()}** casos.")
+        st.markdown(f"- A província com mais casos é **{n_prov.index[0]}**, "
+                    f"com **{n_prov.iloc[0] / casos * 100:.1f} %** do total.")
+        fx = agrupar(f[f["Faixa_Etaria"] != "S/I"], "Faixa_Etaria")
+        fx = fx[fx["Casos"] >= 30]
+        if not fx.empty:
+            pior = fx.sort_values("Letalidade", ascending=False).iloc[0]
+            st.markdown(f"- A faixa etária **{pior['Faixa_Etaria']}** tem a maior letalidade "
+                        f"(**{pior['Letalidade']:.1f} %**), contra **{obitos / casos * 100:.1f} %** no conjunto "
+                        f"(só faixas com pelo menos 30 casos).")
 
 with t1:
     st.subheader("Curva epidémica")
@@ -508,7 +594,7 @@ with t7:
                            file_name="informe_colera.pdf", mime="application/pdf")
 
 if not VISITA:
-    with abas[7]:
+    with abas[8]:
         st.subheader("Últimos 10 registos do Excel (as últimas linhas do ficheiro)")
         st.dataframe(df.tail(10), hide_index=True, width="stretch")
         st.subheader("Casos com os filtros atuais")
