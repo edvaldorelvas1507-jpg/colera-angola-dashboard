@@ -46,6 +46,20 @@ th{font-size:12px;color:var(--muted);font-weight:500}
 tbody tr{cursor:pointer}
 tr.sel td{font-weight:600}
 footer{font-size:12px;color:var(--muted)}
+button.primary{background:var(--c0);color:#fff;border-color:var(--c0)}
+.report{display:none}
+.report .rh{font-size:14px;color:var(--fg);font-weight:600;margin:14px 0 4px}
+.report ul{margin:4px 0;padding-left:20px;line-height:1.5}
+@media print{
+  :root{--fg:#1f1e1d;--muted:#555;--bg:#fff;--panel:#fff;--line:#ddd;--c0:#3a6ea5;--warn:#c27c0e;--bad:#b03a2e;--grid:#eee;--axis:#bbb}
+  body{background:#fff;font-size:12px}
+  .wrap{padding:0;gap:12px;max-width:none}
+  .bar,.lead,header,.tip{display:none!important}
+  .report{display:block;break-after:page}
+  .card{break-inside:avoid;border-color:#ddd}
+  tbody tr{cursor:default}
+  @page{size:A4;margin:14mm}
+}
 a{color:var(--c0)}
 </style>
 </head>
@@ -56,7 +70,18 @@ a{color:var(--c0)}
     <p class="note">Dados sintéticos de demonstração, com a mesma estrutura da base de notificações (uma linha por caso). Não são casos reais.</p>
   </header>
   <p class="lead" id="lead"></p>
-  <div class="bar"><label for="prov">Província</label><select id="prov"></select><button id="limpar" hidden>Ver todas</button></div>
+  <div class="bar"><label for="prov">Província</label><select id="prov"></select><button id="limpar" hidden>Ver todas</button><button id="informe-btn" class="primary">📄 Gerar informe (PDF)</button><button id="csv-btn">⬇️ Descarregar dados (CSV)</button></div>
+  <section id="informe" class="card report">
+    <h2>Informe epidemiológico — Cólera, Angola 2025</h2>
+    <p class="note" id="inf-meta"></p>
+    <h3 class="rh">Resumo</h3>
+    <p id="inf-resumo"></p>
+    <h3 class="rh">Principais achados</h3>
+    <ul id="inf-achados"></ul>
+    <h3 class="rh">Províncias com mais casos</h3>
+    <table><thead><tr><th>Província</th><th>Casos</th><th>Óbitos</th><th>Letalidade (%)</th></tr></thead><tbody id="inf-tab"></tbody></table>
+    <p class="note" style="margin-top:8px">Dados sintéticos de demonstração; não são casos reais. Os gráficos seguem nas páginas seguintes.</p>
+  </section>
   <div class="tiles">
     <div class="card"><p class="lbl">Casos notificados</p><p class="num" id="k-casos">—</p></div>
     <div class="card"><p class="lbl">Óbitos</p><p class="num" id="k-obitos">—</p></div>
@@ -176,10 +201,22 @@ function render() {
     const top = new Set(pts.slice(0, 6).map((d) => d.Provincia)); if (sel) top.add(sel);
     gs.filter((d) => top.has(d.Provincia)).append('text').attr('x', (d) => Math.max(3, r(d.casos)) + 4).attr('dy', '.35em').text((d) => `${d.Provincia} · ${FI(d.casos)}`).style('font-weight', (d) => (d.Provincia === sel ? 600 : null));
     const used = [];
-    gs.selectAll('text').each(function (d) { const p = proj([d.lon, d.lat]); const bb = this.getBBox(); let bx = { x: p[0] + bb.x, y: p[1] + bb.y, w: bb.width, h: bb.height };
-      if (bx.x + bx.w > W) { d3.select(this).attr('x', -(Math.max(3, r(d.casos)) + 4)).attr('text-anchor', 'end'); bx = { ...bx, x: p[0] - Math.max(3, r(d.casos)) - 4 - bb.width }; }
-      const hit = used.some((u) => bx.x < u.x + u.w && u.x < bx.x + bx.w && bx.y < u.y + u.h && u.y < bx.y + bx.h);
-      if (hit && d.Provincia !== sel) d3.select(this).remove(); else used.push(bx); }); }
+    gs.selectAll('text').each(function (d) {
+      const p = proj([d.lon, d.lat]); const rr = Math.max(3, r(d.casos)); const bb = this.getBBox(); const w = bb.width, h = bb.height;
+      const cands = [
+        { x: p[0] + rr + 4, y: p[1] - h / 2, ax: rr + 4, ay: 0, anc: 'start' },
+        { x: p[0] - rr - 4 - w, y: p[1] - h / 2, ax: -(rr + 4), ay: 0, anc: 'end' },
+        { x: p[0] - w / 2, y: p[1] - rr - 4 - h, ax: 0, ay: -(rr + 4 + h / 2), anc: 'middle' },
+        { x: p[0] - w / 2, y: p[1] + rr + 4, ax: 0, ay: rr + 4 + h / 2, anc: 'middle' },
+      ];
+      const ov = (q) => q.x < 0 || q.x + w > W || q.y < 0 || q.y + h > H
+        || used.some((u) => q.x < u.x + u.w && u.x < q.x + w && q.y < u.y + u.h && u.y < q.y + h)
+        || pts.some((o) => { if (o === d) return false; const c = proj([o.lon, o.lat]); const or = Math.max(3, r(o.casos)); return c[0] + or > q.x && c[0] - or < q.x + w && c[1] + or > q.y && c[1] - or < q.y + h; });
+      const ok = cands.find((c) => !ov(c));
+      if (!ok) { if (d.Provincia === sel) used.push({ x: cands[0].x, y: cands[0].y, w, h }); else d3.select(this).remove(); return; }
+      d3.select(this).attr('x', ok.ax).attr('y', ok.ay).attr('text-anchor', ok.anc);
+      used.push({ x: ok.x, y: ok.y, w, h });
+    }); }
 
   // províncias
   hbars(document.getElementById('provbar'), PROV, 'Provincia', 'casos', (d) => `${FI(d.casos)} · ${F1(d.letalidade)}%`,
@@ -206,6 +243,35 @@ function render() {
     hbars(document.getElementById('f-' + f), data, 'c', 'pct', (d) => F1(d.pct) + '%', (d) => (d.c === 'S/I' ? 'var(--axis)' : 'var(--c0)'), null, (d) => [[d.c], ['Casos', FI(d.n)], ['% dos casos', F1(d.pct) + '%']]);
   }
 
+  // informe (texto para impressão / PDF)
+  { const pct = (n, d) => (d ? n / d * 100 : 0);
+    const cnt = (f, vals) => rows.filter((r) => vals.includes(r[f])).length;
+    const agora = new Date();
+    document.getElementById('inf-meta').textContent = `Gerado em ${agora.toLocaleDateString('pt-PT')} às ${agora.toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' })} · Âmbito: ${sel ? 'Província de ' + sel : 'todas as províncias'} · Semanas epidemiológicas 1–${ult} de 2025 · Autor: Edvaldo Relvas`;
+    document.getElementById('inf-resumo').textContent = document.getElementById('lead').textContent;
+    const ult4 = d3.sum(sem.filter((d) => d.semana > ult - 4 && d.semana <= ult), (d) => d.casos);
+    const ant4 = d3.sum(sem.filter((d) => d.semana > ult - 8 && d.semana <= ult - 4), (d) => d.casos);
+    const varp = ant4 ? (ult4 - ant4) / ant4 * 100 : null;
+    const ordem = ['0-4', '5-14', '15-24', '25-49', '50+'];
+    const ida = ordem.map((f) => ({ f, ...resumo(rows.filter((r) => r.Faixa_Etaria === f)) })).filter((d) => d.casos > 0);
+    const idaMais = ida.reduce((a, b) => (b.casos > a.casos ? b : a));
+    const idaLet = ida.filter((d) => d.casos >= 30).reduce((a, b) => (b.letalidade > a.letalidade ? b : a), ida[0]);
+    const testados = cnt('Resultado_TDR', ['Positivo', 'Negativo', 'Inconclusivo']);
+    const ach = [
+      `Letalidade de ${F1(R.letalidade)}%, ${R.letalidade > LIM ? 'acima' : 'dentro'} do limiar de referência da OMS (1%).`,
+      `Pico na semana ${pico.semana} (${FI(pico.casos)} casos). Nas últimas 4 semanas (S${Math.max(1, ult - 3)}–S${ult}) houve ${FI(ult4)} casos` + (varp === null ? '.' : `, ${varp <= 0 ? 'uma descida' : 'uma subida'} de ${F1(Math.abs(varp))}% face às 4 semanas anteriores.`),
+      `A faixa etária com mais casos é ${idaMais.f} anos (${F1(pct(idaMais.casos, R.casos))}%); a letalidade mais alta é em ${idaLet.f} anos (${F1(idaLet.letalidade)}%).`,
+      `${F1(pct(cnt('Fonte_Agua', ['Rio', 'Cacimba']), R.casos))}% dos casos consumiam água de rio ou cacimba e ${F1(pct(cnt('Defecacao', ['Céu aberto']), R.casos))}% defecavam a céu aberto.`,
+      `${F1(pct(cnt('Desidratacao', ['Grave']), R.casos))}% dos casos chegaram com desidratação grave; ${F1(pct(hosp, R.casos))}% foram hospitalizados.`,
+      `Teste de diagnóstico rápido: ${F1(pct(cnt('Resultado_TDR', ['Positivo']), testados))}% positivos entre os testados (${FI(testados)}); ${F1(pct(cnt('Resultado_TDR', ['S/I', 'Não feito']), R.casos))}% dos casos sem teste ou sem informação.`,
+    ];
+    const ul = document.getElementById('inf-achados'); ul.replaceChildren(...ach.map((t) => { const li = document.createElement('li'); li.textContent = t; return li; }));
+    const top = d3.rollups(rows, resumo, (r) => r[campo]).map(([z, d]) => ({ z, ...d })).sort((a, b) => b.casos - a.casos).slice(0, 10);
+    document.querySelector('#informe thead th').textContent = sel ? 'Município' : 'Província';
+    const it = document.getElementById('inf-tab'); it.replaceChildren();
+    for (const z of top) { const tr = it.insertRow(); tr.insertCell().textContent = z.z; tr.insertCell().textContent = FI(z.casos); tr.insertCell().textContent = FI(z.obitos); tr.insertCell().textContent = F1(z.letalidade); }
+    window.__rowsAtuais = rows; }
+
   // tabela
   const tb = document.getElementById('tab'); tb.replaceChildren();
   for (const p of PROV) { const tr = tb.insertRow(); if (p.Provincia === sel) tr.className = 'sel'; tr.onclick = () => setSel(sel === p.Provincia ? '' : p.Provincia);
@@ -213,6 +279,15 @@ function render() {
     const c = tr.insertCell(); c.textContent = F1(p.letalidade); if (p.letalidade > LIM) c.className = 'bad'; }
 }
 render();
+document.getElementById('informe-btn').onclick = () => { render(); window.print(); };
+document.getElementById('csv-btn').onclick = () => {
+  const rows = window.__rowsAtuais || ROWS;
+  const esc = (v) => { const s = String(v ?? ''); return /[",\n;]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+  const csv = [P.cols.join(','), ...rows.map((r) => P.cols.map((c) => esc(r[c])).join(','))].join('\n');
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8' }));
+  a.download = 'colera_angola_2025_sintetico' + (sel ? '_' + sel.replace(/\s+/g, '_') : '') + '.csv'; document.body.appendChild(a); a.click(); a.remove();
+};
+window.addEventListener('beforeprint', render);
 let rt; window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(render, 150); });
 </script>
 </body>
